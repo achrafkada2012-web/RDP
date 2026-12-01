@@ -1,4 +1,4 @@
- name: RDP
+name: RDP
 on:
   workflow_dispatch:
 
@@ -8,8 +8,21 @@ permissions:
 jobs:
   pc-virtual:
     runs-on: windows-latest
-    timeout-minutes: 36000
+    timeout-minutes: 360
     steps:
+      - name: Criar disco virtual 210GB (D:)
+        shell: pwsh
+        run: |
+          if (Get-Partition -DriveLetter D -ErrorAction SilentlyContinue) {
+            Get-Partition -DriveLetter D | Set-Partition -NewDriveLetter Z
+          }
+          $vhdPath = "C:\VirtualDisk210G.vhdx"
+          New-VHD -Path $vhdPath -SizeBytes 210GB -Dynamic | Out-Null
+          $disk = Mount-VHD -Path $vhdPath -Passthru
+          Initialize-Disk -Number $disk.Number -PartitionStyle GPT -PassThru |
+            New-Partition -DriveLetter D -UseMaximumSize |
+            Format-Volume -FileSystem NTFS -NewFileSystemLabel "Disco210G" -Confirm:$false
+
       - name: Mostrar espaço em disco
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Usado(GB)';e={[math]::Round($_.Used/1GB,1)}}, @{n='Livre(GB)';e={[math]::Round($_.Free/1GB,1)}}
@@ -22,7 +35,7 @@ jobs:
           $pw = "Ab3-" + (-join ($chars | Get-Random -Count 10))
           $ad = "C:\AnyDesk\AnyDesk.exe"
 
-          Invoke-WebRequest -Uri "https://download.anydesk.com/AnyDesk.exe" -OutFile "$env:TEMP\AnyDesk.exe"
+          Invoke-WebRequest -Uri "https://anydesk.com" -OutFile "$env:TEMP\AnyDesk.exe"
           Start-Process "$env:TEMP\AnyDesk.exe" -ArgumentList "--install C:\AnyDesk --start-with-win --silent" -Wait
 
           for ($i = 0; $i -lt 40 -and -not (Test-Path $ad); $i++) { Start-Sleep -Seconds 3 }
