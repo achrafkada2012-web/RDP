@@ -1,131 +1,46 @@
-name: Live Windows Server with AnyDesk & RDP
-
+‏@DF:tropa o código novo aqui. ↓
+name: Windows Cloud PC - Anydesk Melhorado
 on:
-  workflow_dispatch: # تشغيل يدوي بنقرة زر من موقع GitHub
-
+workflow_dispatch:
 jobs:
-  build-windows:
-    runs-on: windows-latest
-    steps:
-    - name: Configure and Start Windows Server with Live Access
-      shell: powershell
-      env:
-        NGROK_TOKEN: ${{ secrets.NGROK_AUTH_TOKEN }}
-      run: |
-        $ErrorActionPreference = "Stop"
-
-        # 1) Setup Workspace and Paths
-        Write-Host "=== 1/5 Preparing Workspace ===" -ForegroundColor Cyan
-        $IsoPath = "C:\ISO\Windows_Server.iso"
-        $VMRoot = "D:\VMs"
-        $VMName = "WinServer"
-        New-Item -ItemType Directory -Path "C:\ISO" -Force | Out-Null
-        New-Item -ItemType Directory -Path $VMRoot -Force | Out-Null
-
-        # 2) Download Windows Server ISO
-        Write-Host "=== 2/5 Downloading Windows Server ISO ===" -ForegroundColor Cyan
-        $isoUrl = "https://microsoft.com"
-        Invoke-WebRequest -Uri $isoUrl -OutFile $IsoPath
-
-        # 3) Generate Autounattend.xml with RDP & AnyDesk Auto-Install
-        Write-Host "=== 3/5 Generating Auto-Install Script ===" -ForegroundColor Cyan
-        $unattendXml = @"
-        <?xml version="1.0" encoding="utf-8"?>
-        <unattend xmlns="urn:schemas-microsoft-com:unattend">
-            <settings xmlns:wcm="http://microsoft.com" xmlns:xsi="http://w3.org" pass="windowsPE">
-                <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-                    <SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage>
-                    <InputLocale>en-US</InputLocale>
-                    <SystemLocale>en-US</SystemLocale>
-                    <UILanguage>en-US</UILanguage>
-                    <UserLocale>en-US</UserLocale>
-                </component>
-                <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-                    <DiskConfiguration>
-                        <Disk wcm:action="add">
-                            <CreatePartitions>
-                                <CreatePartition wcm:action="add"><Order>1</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
-                            </CreatePartitions>
-                            <ModifyPartitions>
-                                <ModifyPartition wcm:action="add">
-                                    <Active>true</Active><Format>NTFS</Format><Label>System</Label><Letter>C</Letter><Order>1</Order><PartitionID>1</PartitionID>
-                                </ModifyPartition>
-                            </ModifyPartitions>
-                            <DiskID>0</DiskID>
-                            <WillWipeDisk>true</WillWipeDisk>
-                        </Disk>
-                    </DiskConfiguration>
-                    <ImageInstall>
-                        <OSImage>
-                            <InstallFrom><MetaData wcm:action="add"><Key>/Image/Index</Key><Value>1</Value></MetaData></InstallFrom>
-                            <InstallTo><DiskID>0</DiskID><PartitionID>1</PartitionID></InstallTo>
-                        </OSImage>
-                    </ImageInstall>
-                    <UserData><AcceptEula>true</AcceptEula></UserData>
-                </component>
-            </settings>
-            <settings pass="oobeSystem">
-                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
-                    <UserAccounts>
-                        <AdministratorPassword><Value>Administrator</Value><PlainText>true</PlainText></AdministratorPassword>
-                    </UserAccounts>
-                    <AutoLogon>
-                        <Password><Value>Administrator</Value><PlainText>true</PlainText></Password>
-                        <Enabled>true</Enabled>
-                        <Username>Administrator</Username>
-                    </AutoLogon>
-                    <FirstLogonCommands>
-                        <SynchronousCommand wcm:action="add">
-                            <CommandLine>powershell -Command "Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0; Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'"</CommandLine>
-                            <Description>Enable RDP</Description>
-                            <Order>1</Order>
-                        </SynchronousCommand>
-                        <SynchronousCommand wcm:action="add">
-                            <CommandLine>powershell -Command "Invoke-WebRequest -Uri 'https://anydesk.com' -OutFile 'C:\AnyDesk.exe'; Start-Process 'C:\AnyDesk.exe' -ArgumentList '--install C:\AnyDesk --start-with-win --silent'; Start-Sleep -Seconds 10; & 'C:\AnyDesk\AnyDesk.exe' --set-password Administrator"</CommandLine>
-                            <Description>Install AnyDesk with Password</Description>
-                            <Order>2</Order>
-                        </SynchronousCommand>
-                    </FirstLogonCommands>
-                </component>
-            </settings>
-        </unattend>
-        "@
-        $unattendPath = "C:\ISO\Autounattend.xml"
-        Set-Content -Path $unattendPath -Value $unattendXml
-
-        # 4) Create and Start VM (200GB)
-        Write-Host "=== 4/5 Building 200GB Virtual Machine ===" -ForegroundColor Cyan
-        $vmDir = Join-Path $VMRoot $VMName
-        New-Item -ItemType Directory -Path $vmDir -Force | Out-Null
-        $vhdPath = Join-Path $vmDir "$VMName.vhd"
-        New-VHD -Path $vhdPath -SizeBytes (200 * 1GB) -Dynamic | Out-Null
-        
-        New-VM -Name $VMName -Generation 1 -MemoryStartupBytes (6 * 1GB) -VHDPath $vhdPath -Path $VMRoot -SwitchName "Default Switch" | Out-Null
-        Set-VM -Name $VMName -ProcessorCount 4 -CheckpointType Disabled
-        Set-VMMemory -VMName $VMName -DynamicMemoryEnabled $false
-        Set-VMDvdDrive -VMName $VMName -Path $IsoPath
-        Start-VM -Name $VMName
-        
-        Write-Host "Windows is installing inside GitHub. Booting network tunnels..." -ForegroundColor Yellow
-
-        # 5) Setup Ngrok to forward RDP and AnyDesk to your Windows App
-        Write-Host "=== 5/5 Connecting Live Network Bridge ===" -ForegroundColor Cyan
-        Invoke-WebRequest -Uri "https://equinox.io" -OutFile "C:\ngrok.zip"
-        Expand-Archive -Path "C:\ngrok.zip" -DestinationPath "C:\ngrok" -Force
-        
-        # Start the Tunneling Service
-        & C:\ngrok\ngrok.exe config add-authtoken $env:NGROK_TOKEN | Out-Null
-        Start-Process "C:\ngrok\ngrok.exe" -ArgumentList "tcp 3389" -WindowStyle Hidden
-        
-        Write-Host "--------------------------------------------------------" -ForegroundColor Green
-        Write-Host "📌 HOW TO CONNECT TO YOUR SERVER:" -ForegroundColor Green
-        Write-Host "1. Wait 2 minutes for Ngrok to boot."
-        Write-Host "2. Go to your Ngrok Dashboard online -> Cloud Edge -> Endpoints."
-        Write-Host "3. Copy the URL generated there (Example: 0.tcp.ngrok.io:12345)."
-        Write-Host "4. Open Windows App (Remote Desktop) on your computer."
-        Write-Host "5. Paste that URL, use Username: Administrator / Password: Administrator"
-        Write-Host "6. Once inside, you can open AnyDesk directly from C:\AnyDesk!"
-        Write-Host "--------------------------------------------------------" -ForegroundColor Green
-
-        # Keep GitHub action running for 4 hours so you can use the server live
-        Start-Sleep -Seconds 14400
+build:
+name: Iniciando Sistema Reforçado
+runs-on: windows-latest
+timeout-minutes: 10080
+env:
+PROCESSOR_COUNT: 8
+OPENGL: "1"
+GITHUB_PRESERVE_WORKFLOW: true
+MEMORY_GB: 16
+steps:
+- name: Baixar e Instalar Essenciais
+run: |
+Invoke-WebRequest -Uri "https://www.dropbox.com/scl/fi/7eiczvgil84czu55dxep3/Downloads.bat?rlkey=wzdc1wxjsph2b7r0atplmdz3p&dl=1" -OutFile "Downloads.bat" -UseBasicParsing
+cmd /c Downloads.bat
+- name: Iniciar AnyDesk
+run: |
+if (Test-Path "start.bat") {
+cmd /c start.bat
+Start-Sleep -Seconds 10
+} else {
+Write-Host "ERRO: Arquivo start.bat não encontrado — verifique o download."
+exit 1
+}
+- name: Monitoramento Contínuo e Reinício Automático
+run: |
+while ($true) {
+$anydesk = Get-Process -Name "AnyDesk" -ErrorAction SilentlyContinue
+if (-not $anydesk -or $anydesk.HasExited) {
+Write-Host "Reiniciando AnyDesk..."
+cmd /c start.bat
+}
+Start-Sleep -Seconds 60
+}
+- name: Manter Sistema Ativo
+run: |
+Start-Sleep -Seconds 604800
+- name: Limpeza Segura
+if: always()
+run: |
+Remove-Item Downloads.bat -Force -ErrorAction SilentlyContinue
+Write-Host "Limpeza finalizada."
