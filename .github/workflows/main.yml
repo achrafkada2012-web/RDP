@@ -1,5 +1,3 @@
-
-
 name: RDP
 on:
   workflow_dispatch:
@@ -52,6 +50,19 @@ jobs:
           Write-Host "ID: $id"
           Write-Host "SENHA: $pw"
           Write-Host "=============================="
+
+      - name: Instalar Steam e baixar Rockstar Games Launcher
+        timeout-minutes: 15
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # تثبيت Steam بشكل صامت من الرابط الرسمي
+          Invoke-WebRequest -Uri "https://steamcdn-a.akamaihd.net/client/installer/SteamSetup.exe" -OutFile "$env:TEMP\SteamSetup.exe"
+          Start-Process "$env:TEMP\SteamSetup.exe" -ArgumentList "/S" -Wait
+
+          # تنزيل مثبت Rockstar Games Launcher على سطح المكتب
+          $desktop = "$env:PUBLIC\Desktop"
+          Invoke-WebRequest -Uri "https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe" -OutFile "$desktop\Rockstar-Games-Launcher.exe"
 
       - name: Manter ativo
         shell: pwsh
