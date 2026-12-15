@@ -14,6 +14,46 @@ jobs:
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Usado(GB)';e={[math]::Round($_.Used/1GB,1)}}, @{n='Livre(GB)';e={[math]::Round($_.Free/1GB,1)}}
 
+      - name: Ajustar resolução da tela para celular (1280x720)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $code = @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Display {
+              [DllImport("user32.dll")]
+              public static extern int EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+              [DllImport("user32.dll")]
+              public static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+              [StructLayout(LayoutKind.Sequential)]
+              public struct DEVMODE {
+                  [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+                  public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra;
+                  public int dmFields; public int dmPositionX; public int dmPositionY; public int dmDisplayOrientation;
+                  public int dmDisplayFixedOutput; public short dmColor; public short dmDuplex; public short dmYResolution;
+                  public short dmTTOption; public short dmCollate;
+                  [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+                  public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight;
+                  public int dmDisplayFlags; public int dmDisplayFrequency; public int dmICMMethod; public int dmICMIntent;
+                  public int dmMediaType; public int dmDitherType; public int dmReserved1; public int dmReserved2;
+                  public int dmPanningWidth; public int dmPanningHeight;
+              }
+              public static void SetRes(int w, int h) {
+                  DEVMODE dm = new DEVMODE();
+                  dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
+                  if (EnumDisplaySettings(null, -1, ref dm) != 0) {
+                      dm.dmPelsWidth = w;
+                      dm.dmPelsHeight = h;
+                      dm.dmFields = 0x80000 | 0x100000;
+                      ChangeDisplaySettings(ref dm, 0);
+                  }
+              }
+          }
+          "@
+          Add-Type -TypeDefinition $code
+          [Display]::SetRes(1280, 720)
+
       - name: Instalar AnyDesk e mostrar ID e senha
         timeout-minutes: 15
         shell: pwsh
@@ -51,11 +91,14 @@ jobs:
           Write-Host "SENHA: $pw"
           Write-Host "=============================="
 
-      - name: Instalar Steam e baixar Rockstar Games Launcher
+      - name: Instalar Steam, Rockstar e driver de controle (ViGEmBus)
         timeout-minutes: 15
         continue-on-error: true
         shell: pwsh
         run: |
+          # تثبيت تعريف يد التحكم الوهمية للألعاب
+          winget install -e --id Nefarius.ViGEmBus --silent --accept-package-agreements --accept-source-agreements
+
           # تثبيت Steam بشكل صامت من الرابط الرسمي
           Invoke-WebRequest -Uri "https://steamcdn-a.akamaihd.net/client/installer/SteamSetup.exe" -OutFile "$env:TEMP\SteamSetup.exe"
           Start-Process "$env:TEMP\SteamSetup.exe" -ArgumentList "/S" -Wait
